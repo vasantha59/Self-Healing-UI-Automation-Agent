@@ -1,0 +1,142 @@
+[project]
+name = "screenforge"
+version = "0.11.1"
+description = "AI-driven cross-platform UI automation engine with test script generation"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+
+dependencies = [
+    "playwright>=1.50",
+    "openai>=2.0",
+    "allure-pytest>=2.15",
+    "loguru>=0.7",
+    "pydantic>=2.0",
+    "python-dotenv>=1.0",
+    "PyYAML>=6.0",
+    "pillow>=12.0",
+    "lxml>=5.0",
+    "requests>=2.30",
+    "rich>=14.0",
+    "typer>=0.24",
+    "retry2>=0.9",
+    "opencv-python>=4.10",
+    "numpy>=1.24",
+    "filelock>=3.12",
+]
+
+[project.optional-dependencies]
+android = ["uiautomator2>=3.5", "adbutils>=2.12"]
+ios = ["facebook-wda>=1.0"]
+ml = ["torch>=2.0", "transformers>=5.0", "sentence-transformers>=5.0", "scikit-learn>=1.8"]
+playground = ["fastapi>=0.115", "uvicorn>=0.34", "websockets>=14.0"]
+all = ["screenforge[android,ios,ml,playground]"]
+
+[project.urls]
+Homepage = "https://github.com/jhinzzz/ScreenForge"
+Repository = "https://github.com/jhinzzz/ScreenForge"
+Issues = "https://github.com/jhinzzz/ScreenForge/issues"
+
+[project.scripts]
+screenforge = "cli.dispatch:main"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+# docs/examples/ holds ScreenForge-generated pytest files committed verbatim as
+# proof artifacts (regenerate from the paired *.workflow.yaml and diff). They are
+# linting-exempt on purpose: formatting them would make the committed copy diverge
+# from real generator output. Mirrors test_cases/ being mypy-excluded below.
+extend-exclude = ["docs/examples/"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "E701"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["common", "cli", "config", "utils"]
+
+[tool.setuptools.package-data]
+# The two packages that ship an HTML asset rather than only code. Without these
+# the packages install but their entry point 404s at runtime: app.py reads
+# index.html off its own __file__, and render_html() reads report_template.html.
+playground = ["index.html"]
+review = ["report_template.html"]
+
+[tool.setuptools.packages.find]
+# playground* and review* were missing here, so `--playground` was unreachable
+# from any wheel: dispatch.py catches the ImportError and prints "Fix: pip install
+# screenforge[playground]" — which is what the user had already done. The extra
+# only adds fastapi/uvicorn/websockets; the package itself was never shipped, so
+# the advice could not resolve the error and the process still exited 0.
+# review* is shipped for `import review.render`; note REVIEW_RECORD=1 still needs
+# the repo's root conftest.py, which is not packageable (no pytest11 entry point).
+include = ["cli*", "common*", "config*", "utils*", "playground*", "review*"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = false
+warn_unused_configs = true
+disallow_untyped_defs = false
+ignore_missing_imports = true
+no_implicit_optional = false
+# Gate is `mypy .` (CI + pre-commit) so a new package can't silently escape it —
+# that gap is how conftest.py and review/ drifted to 5 errors unnoticed. Exclusions
+# are therefore listed here, once, rather than by enumerating dirs in two configs.
+# docs/examples/ is generator output committed verbatim as proof artifacts (same
+# reason it's ruff extend-excluded): type-fixing it would make the committed copy
+# diverge from what ScreenForge actually emits.
+exclude = ["test_cases/", "scripts/", "docs/examples/", "\\.worktrees/"]
+
+# numpy 2.4+ ships PEP 695 `type X = ...` in its bundled stubs, which mypy rejects
+# under our 3.11 target (requires-python >=3.11, CI matrix tests 3.11). We don't
+# type-check against numpy (cache_manager.py array math only) — skip its stubs so a
+# third-party stub's syntax can't break the whole run. Treats numpy as Any.
+[[tool.mypy.overrides]]
+module = ["numpy.*"]
+follow_imports = "skip"
+follow_imports_for_stubs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "common.runtime_modes",
+    "common.capabilities",
+    "common.run_reporter",
+    "common.run_resume",
+    "cli.shorthand",
+    "cli.parser",
+    "cli._version",
+]
+disallow_untyped_defs = true
+warn_return_any = true
+
+[[tool.mypy.overrides]]
+module = [
+    "cli.modes.*",
+    "cli.shared",
+    "cli.doctor",
+    "cli.reporter",
+    "cli.tool_protocol_handlers",
+    "common.ai",
+    "common.ai_autonomous",
+    "common.ai_heal",
+    "common.executor",
+    "common.visual_fallback",
+    "common.cache.*",
+    "common.logs",
+    "common.mcp_server",
+    "common.tool_protocol",
+    "common.workflow_schema",
+    "common.adapters.*",
+    "config.*",
+    "utils.*",
+    "main",
+]
+disable_error_code = ["misc", "no-any-return", "attr-defined", "union-attr", "arg-type", "var-annotated", "assignment", "index", "call-overload", "dict-item", "return-value", "empty-body"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
